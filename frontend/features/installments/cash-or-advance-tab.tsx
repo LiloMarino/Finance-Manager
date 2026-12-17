@@ -52,7 +52,7 @@ function Verdict({ result, value }: { result: CashOrAdvance; value: CashOrAdvanc
         value={<Money value={result.cash_price} />}
         detail={
           <>
-            {formatQuantity(value.cash_discount)}% de desconto sobre <Money value={result.price} />
+            {formatQuantity(result.cash_discount)}% de desconto sobre <Money value={result.price} />
           </>
         }
       />

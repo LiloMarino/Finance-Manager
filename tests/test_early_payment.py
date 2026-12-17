@@ -298,6 +298,23 @@ def test_cash_or_advance_endpoint(api: TestClient) -> None:
     assert len(body["installments"]) == 12
 
 
+def test_cash_or_advance_takes_the_cash_price_in_reais(api: TestClient) -> None:
+    """O preço à vista em R$ dá a mesma conta que o desconto equivalente em %, e sem
+    nenhum dos dois a conta é recusada."""
+    by_percent = api.post("/api/simulation/cash-or-advance", json=_cash_payload())
+    by_price = api.post(
+        "/api/simulation/cash-or-advance",
+        json=_cash_payload(cash_discount=None, cash_price="2280"),
+    )
+    neither = api.post(
+        "/api/simulation/cash-or-advance", json=_cash_payload(cash_discount=None)
+    )
+
+    assert by_price.status_code == 200
+    assert by_price.json() == by_percent.json()
+    assert neither.status_code == 422
+
+
 def test_advance_endpoint_with_bank_discount_amount(api: TestClient) -> None:
     """Pelo desconto do banco em R$, a API devolve a taxa achada e os totais das
     parcelas escolhidas."""

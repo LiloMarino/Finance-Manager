@@ -128,6 +128,18 @@ def _cash_discount(value: Decimal) -> Decimal:
     return value
 
 
+def _discount_from_cash_price(price: Decimal, cash_price: Decimal) -> Decimal:
+    """O desconto à vista, em %, que leva o preço cheio ao preço à vista."""
+    return (1 - cash_price / price) * 100
+
+
+def _check_cash_price(price: Decimal, cash_price: Decimal | None) -> None:
+    if cash_price is not None and not 0 < cash_price < price:
+        raise ValueError(
+            "O preço à vista fica acima de zero e abaixo do preço parcelado."
+        )
+
+
 def _monthly_rate(value: Decimal) -> Decimal:
     if value < 0:
         raise ValueError("A taxa do banco não pode ser negativa.")
@@ -135,7 +147,8 @@ def _monthly_rate(value: Decimal) -> Decimal:
 
 
 class InstallmentsInDTO(BaseDTO):
-    """`amount` é o preço. `cash_discount` em %, opcional: sem ele, sai só o
+    """`amount` é o preço. O desconto à vista é opcional e vem em % (`cash_discount`)
+    ou pelo preço à vista em R$ (`cash_price`), um ou outro: sem ele, sai só o
     desconto de empate."""
 
     amount: DecimalStrIn
@@ -143,6 +156,7 @@ class InstallmentsInDTO(BaseDTO):
     start_date: date
     first_due_date: date
     cash_discount: DecimalStrIn | None = None
+    cash_price: DecimalStrIn | None = None
     investment: InvestmentInDTO
     projection: ProjectionInDTO
 
@@ -166,6 +180,22 @@ class InstallmentsInDTO(BaseDTO):
         if self.first_due_date <= self.start_date:
             raise ValueError("A primeira parcela vence depois do dia da decisão.")
         return self
+
+    @model_validator(mode="after")
+    def _one_discount(self) -> Self:
+        if self.cash_discount is not None and self.cash_price is not None:
+            raise ValueError(
+                "Informe o desconto à vista ou o preço à vista, não os dois."
+            )
+        _check_cash_price(self.amount, self.cash_price)
+        return self
+
+    @property
+    def discount(self) -> Decimal | None:
+        """O desconto à vista em %, informado direto ou pelo preço à vista."""
+        if self.cash_price is not None:
+            return _discount_from_cash_price(self.amount, self.cash_price)
+        return self.cash_discount
 
 
 class WithdrawalDTO(BaseDTO):
@@ -201,9 +231,11 @@ class CurvePointDTO(BaseDTO):
 
 class InstallmentsDTO(BaseDTO):
     """As sobras são o que cada caminho deixa no último vencimento, líquido.
-    `difference` é a sobra do vencedor menos a do outro."""
+    `difference` é a sobra do vencedor menos a do outro. `cash_discount` é o desconto
+    à vista usado, em %, também quando veio pelo preço à vista."""
 
     total: DecimalStr
+    cash_discount: DecimalStr | None
     cash_price: DecimalStr | None
     withdrawals: list[WithdrawalDTO]
     installments_leftover: DecimalStr
@@ -218,14 +250,16 @@ class InstallmentsDTO(BaseDTO):
 
 class CashOrAdvanceInDTO(BaseDTO):
     """Parcelar `price` em `installments` vezes e adiantar logo em seguida tudo o
-    que dá, contra pagar à vista. `cash_discount` em %; `monthly_rate`, o desconto do
-    banco para adiantar, em % ao mês por fatura de antecedência. A primeira parcela
-    vence em `first_due_date`, na fatura atual, e é paga cheia."""
+    que dá, contra pagar à vista. O desconto à vista vem em % (`cash_discount`) ou
+    pelo preço à vista em R$ (`cash_price`), um ou outro; `monthly_rate`, o desconto
+    do banco para adiantar, em % ao mês por fatura de antecedência. A primeira
+    parcela vence em `first_due_date`, na fatura atual, e é paga cheia."""
 
     price: DecimalStrIn
     installments: int
     first_due_date: date
-    cash_discount: DecimalStrIn
+    cash_discount: DecimalStrIn | None = None
+    cash_price: DecimalStrIn | None = None
     monthly_rate: DecimalStrIn
 
     @field_validator("price")
@@ -240,13 +274,31 @@ class CashOrAdvanceInDTO(BaseDTO):
 
     @field_validator("cash_discount")
     @classmethod
-    def _discount_range(cls, value: Decimal) -> Decimal:
-        return _cash_discount(value)
+    def _discount_range(cls, value: Decimal | None) -> Decimal | None:
+        return _cash_discount(value) if value is not None else None
 
     @field_validator("monthly_rate")
     @classmethod
     def _rate_range(cls, value: Decimal) -> Decimal:
         return _monthly_rate(value)
+
+    @model_validator(mode="after")
+    def _one_discount(self) -> Self:
+        if (self.cash_discount is None) == (self.cash_price is None):
+            raise ValueError(
+                "Informe o desconto à vista ou o preço à vista, um dos dois."
+            )
+        _check_cash_price(self.price, self.cash_price)
+        return self
+
+    @property
+    def discount(self) -> Decimal:
+        """O desconto à vista em %, informado direto ou pelo preço à vista."""
+        if self.cash_price is not None:
+            return _discount_from_cash_price(self.price, self.cash_price)
+        # O validador garante um dos dois
+        assert self.cash_discount is not None
+        return self.cash_discount
 
 
 class AdvancedInstallmentDTO(BaseDTO):
@@ -264,9 +316,11 @@ class CashOrAdvanceDTO(BaseDTO):
     """`advanced_total` é o que sai parcelando e adiantando; `saved`, o preço cheio
     menos ele. `break_even_discount` em fração: com desconto à vista acima dele, o à
     vista vence. `winner` `installments` é parcelar e adiantar, nulo no empate; e
-    `difference` é o quanto o vencedor sai mais barato."""
+    `difference` é o quanto o vencedor sai mais barato. `cash_discount` é o desconto à
+    vista usado, em %, também quando veio pelo preço à vista."""
 
     price: DecimalStr
+    cash_discount: DecimalStr
     cash_price: DecimalStr
     advanced_total: DecimalStr
     saved: DecimalStr

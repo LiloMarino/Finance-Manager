@@ -1594,7 +1594,8 @@ export interface components {
          * @description `advanced_total` é o que sai parcelando e adiantando; `saved`, o preço cheio
          *     menos ele. `break_even_discount` em fração: com desconto à vista acima dele, o à
          *     vista vence. `winner` `installments` é parcelar e adiantar, nulo no empate; e
-         *     `difference` é o quanto o vencedor sai mais barato.
+         *     `difference` é o quanto o vencedor sai mais barato. `cash_discount` é o desconto à
+         *     vista usado, em %, também quando veio pelo preço à vista.
          */
         CashOrAdvanceDTO: {
             /**
@@ -1602,6 +1603,11 @@ export interface components {
              * Format: decimal
              */
             price: DecimalString;
+            /**
+             * Cash Discount
+             * Format: decimal
+             */
+            cash_discount: DecimalString;
             /**
              * Cash Price
              * Format: decimal
@@ -1634,9 +1640,10 @@ export interface components {
         /**
          * CashOrAdvanceInDTO
          * @description Parcelar `price` em `installments` vezes e adiantar logo em seguida tudo o
-         *     que dá, contra pagar à vista. `cash_discount` em %; `monthly_rate`, o desconto do
-         *     banco para adiantar, em % ao mês por fatura de antecedência. A primeira parcela
-         *     vence em `first_due_date`, na fatura atual, e é paga cheia.
+         *     que dá, contra pagar à vista. O desconto à vista vem em % (`cash_discount`) ou
+         *     pelo preço à vista em R$ (`cash_price`), um ou outro; `monthly_rate`, o desconto
+         *     do banco para adiantar, em % ao mês por fatura de antecedência. A primeira
+         *     parcela vence em `first_due_date`, na fatura atual, e é paga cheia.
          */
         CashOrAdvanceInDTO: {
             /**
@@ -1651,11 +1658,10 @@ export interface components {
              * Format: date
              */
             first_due_date: string;
-            /**
-             * Cash Discount
-             * Format: decimal
-             */
-            cash_discount: DecimalString;
+            /** Cash Discount */
+            cash_discount?: DecimalString | null;
+            /** Cash Price */
+            cash_price?: DecimalString | null;
             /**
              * Monthly Rate
              * Format: decimal
@@ -2813,7 +2819,8 @@ export interface components {
         /**
          * InstallmentsDTO
          * @description As sobras são o que cada caminho deixa no último vencimento, líquido.
-         *     `difference` é a sobra do vencedor menos a do outro.
+         *     `difference` é a sobra do vencedor menos a do outro. `cash_discount` é o desconto
+         *     à vista usado, em %, também quando veio pelo preço à vista.
          */
         InstallmentsDTO: {
             /**
@@ -2821,6 +2828,8 @@ export interface components {
              * Format: decimal
              */
             total: DecimalString;
+            /** Cash Discount */
+            cash_discount: DecimalString | null;
             /** Cash Price */
             cash_price: DecimalString | null;
             /** Withdrawals */
@@ -2849,7 +2858,8 @@ export interface components {
         };
         /**
          * InstallmentsInDTO
-         * @description `amount` é o preço. `cash_discount` em %, opcional: sem ele, sai só o
+         * @description `amount` é o preço. O desconto à vista é opcional e vem em % (`cash_discount`)
+         *     ou pelo preço à vista em R$ (`cash_price`), um ou outro: sem ele, sai só o
          *     desconto de empate.
          */
         InstallmentsInDTO: {
@@ -2872,6 +2882,8 @@ export interface components {
             first_due_date: string;
             /** Cash Discount */
             cash_discount?: DecimalString | null;
+            /** Cash Price */
+            cash_price?: DecimalString | null;
             investment: components["schemas"]["InvestmentInDTO"];
             projection: components["schemas"]["ProjectionInDTO"];
         };

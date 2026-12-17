@@ -1,7 +1,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 
+import {
+  CashModeToggle,
+  cashModeLabel,
+  isCashMode,
+  type CashMode,
+} from "@/features/installments/cash-mode";
 import { bankRateHint } from "@/features/installments/hints";
 import {
   type CashOrAdvanceParams,
@@ -23,6 +29,7 @@ const schema = z
     price: z.string(),
     installments: z.string(),
     first_due_date: z.string().min(1, "Informe a data."),
+    cash_mode: z.custom<CashMode>(isCashMode),
     cash_discount: z.string(),
     monthly_rate: z.string(),
   })
@@ -43,18 +50,33 @@ const schema = z
         message: `De 1 a ${MAX_INSTALLMENTS} parcelas.`,
       });
     }
+    const byPrice = values.cash_mode === "price";
     if (!discount) {
-      context.addIssue({ code: "custom", path: ["cash_discount"], message: "Desconto inválido." });
+      context.addIssue({
+        code: "custom",
+        path: ["cash_discount"],
+        message: byPrice ? "Preço inválido." : "Desconto inválido.",
+      });
+    }
+    // Comparação só para avisar no campo; a conta com o preço à vista fica no backend
+    const priceTooHigh = byPrice && price && discount && Number(discount) >= Number(price);
+    if (priceTooHigh) {
+      context.addIssue({
+        code: "custom",
+        path: ["cash_discount"],
+        message: "Precisa ser menor que o preço parcelado.",
+      });
     }
     if (!rate) {
       context.addIssue({ code: "custom", path: ["monthly_rate"], message: "Taxa inválida." });
     }
-    if (!price || !validCount || !discount || !rate) return z.NEVER;
+    if (!price || !validCount || !discount || priceTooHigh || !rate) return z.NEVER;
     return {
       price,
       installments,
       first_due_date: values.first_due_date,
-      cash_discount: discount,
+      cash_discount: byPrice ? null : discount,
+      cash_price: byPrice ? discount : null,
       monthly_rate: rate,
     };
   });
@@ -71,11 +93,18 @@ export function CashOrAdvanceForm({ value, onSubmit }: CashOrAdvanceFormProps) {
       price: value ? toMoneyInput(value.price) : "",
       installments: String(value?.installments ?? 12),
       first_due_date: value?.first_due_date ?? nextMonth(),
-      cash_discount: value ? toDecimalInput(value.cash_discount) : "",
+      cash_mode: value?.cash_price ? "price" : "percent",
+      cash_discount: value?.cash_price
+        ? toMoneyInput(value.cash_price)
+        : value?.cash_discount
+          ? toDecimalInput(value.cash_discount)
+          : "",
       monthly_rate: value ? toDecimalInput(value.monthly_rate) : "",
     },
   });
   const { errors } = form.formState;
+  const cashMode = useWatch({ control: form.control, name: "cash_mode" });
+  const cashField = form.register("cash_discount");
 
   return (
     <Card>
@@ -111,12 +140,32 @@ export function CashOrAdvanceForm({ value, onSubmit }: CashOrAdvanceFormProps) {
               <FieldError errors={[errors.first_due_date]} />
             </Field>
             <Field data-invalid={Boolean(errors.cash_discount)}>
-              <FieldLabel htmlFor="vista-discount">Desconto à vista</FieldLabel>
-              <UnitInput
-                id="vista-discount"
-                unit="%"
-                {...withMask(form.register("cash_discount"), maskPercent)}
-              />
+              <FieldLabel htmlFor="vista-discount">{cashModeLabel(cashMode)}</FieldLabel>
+              <div className="flex items-center gap-2">
+                <Controller
+                  control={form.control}
+                  name="cash_mode"
+                  render={({ field }) => (
+                    <CashModeToggle
+                      value={field.value}
+                      onChange={(next) => {
+                        field.onChange(next);
+                        // O número digitado muda de unidade com o modo
+                        form.setValue("cash_discount", "");
+                      }}
+                    />
+                  )}
+                />
+                {cashMode === "price" ? (
+                  <MoneyInput
+                    id="vista-discount"
+                    className="text-right"
+                    {...withMask(cashField, maskMoney)}
+                  />
+                ) : (
+                  <UnitInput id="vista-discount" unit="%" {...withMask(cashField, maskPercent)} />
+                )}
+              </div>
               <FieldError errors={[errors.cash_discount]} />
             </Field>
             <Field data-invalid={Boolean(errors.monthly_rate)}>

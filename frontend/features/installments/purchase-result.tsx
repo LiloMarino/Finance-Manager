@@ -62,9 +62,9 @@ const rateText: Record<Indexer, (rate: DecimalString) => string> = {
   prefixed: (rate) => `${formatRate(rate)}% ao ano`,
 };
 
-function Verdict({ simulation, purchase }: { simulation: Installments; purchase: PurchaseParams }) {
+function Verdict({ simulation }: { simulation: Installments }) {
   const breakEven = formatPercent(simulation.break_even_discount);
-  const discount = purchase.cash_discount;
+  const discount = simulation.cash_discount;
   const title =
     simulation.winner && simulation.difference ? (
       <>
@@ -231,10 +231,10 @@ interface PurchaseResultProps {
 }
 
 export function PurchaseResult({ simulation, purchase }: PurchaseResultProps) {
-  const discount = purchase.cash_discount ?? null;
+  const discount = simulation.cash_discount;
   return (
     <>
-      <Verdict simulation={simulation} purchase={purchase} />
+      <Verdict simulation={simulation} />
 
       {/* As duas perguntas */}
       <div className="grid gap-4 lg:grid-cols-2">

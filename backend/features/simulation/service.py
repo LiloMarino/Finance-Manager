@@ -137,7 +137,7 @@ def simulate_installments(
         installments=payload.installments,
         start=payload.start_date,
         first_due=payload.first_due_date,
-        discount=payload.cash_discount,
+        discount=payload.discount,
     )
     # A curva de empate vai além do parcelamento informado: a série cobre o maior
     # último vencimento dela, com um mês de folga
@@ -156,6 +156,7 @@ def simulate_installments(
         difference = abs(simulation.cash_leftover - simulation.installments_leftover)
     return InstallmentsDTO(
         total=simulation.total,
+        cash_discount=payload.discount,
         cash_price=simulation.cash_price,
         withdrawals=[
             WithdrawalDTO(
@@ -190,11 +191,12 @@ def compare_cash_and_advance(payload: CashOrAdvanceInDTO) -> CashOrAdvanceDTO:
         price=payload.price,
         count=payload.installments,
         first_due=payload.first_due_date,
-        cash_discount=payload.cash_discount,
+        cash_discount=payload.discount,
         monthly_rate=payload.monthly_rate,
     )
     return CashOrAdvanceDTO(
         price=comparison.price,
+        cash_discount=payload.discount,
         cash_price=comparison.cash_price,
         advanced_total=comparison.advanced_total,
         saved=comparison.saved,
