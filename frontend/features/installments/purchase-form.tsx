@@ -89,7 +89,7 @@ interface PurchaseFormProps {
 }
 
 export function PurchaseForm({ purchase, current, onSubmit }: PurchaseFormProps) {
-  const form = useForm({
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
     values: {
       amount: purchase ? toMoneyInput(purchase.amount) : "",
@@ -172,7 +172,11 @@ export function PurchaseForm({ purchase, current, onSubmit }: PurchaseFormProps)
                       {...withMask(cashField, maskMoney)}
                     />
                   ) : (
-                    <UnitInput id="purchase-discount" unit="%" {...withMask(cashField, maskPercent)} />
+                    <UnitInput
+                      id="purchase-discount"
+                      unit="%"
+                      {...withMask(cashField, maskPercent)}
+                    />
                   )}
                 </div>
                 <FieldError errors={[errors.cash_discount]} />

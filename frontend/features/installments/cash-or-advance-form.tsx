@@ -87,7 +87,7 @@ interface CashOrAdvanceFormProps {
 }
 
 export function CashOrAdvanceForm({ value, onSubmit }: CashOrAdvanceFormProps) {
-  const form = useForm({
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
     values: {
       price: value ? toMoneyInput(value.price) : "",

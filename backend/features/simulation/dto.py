@@ -129,8 +129,10 @@ def _cash_discount(value: Decimal) -> Decimal:
 
 
 def _discount_from_cash_price(price: Decimal, cash_price: Decimal) -> Decimal:
-    """O desconto à vista, em %, que leva o preço cheio ao preço à vista."""
-    return (1 - cash_price / price) * 100
+    """O desconto à vista, em %, que leva o preço cheio ao preço à vista. Sai sem os
+    zeros à direita que a divisão deixa, igual ao desconto digitado em %, e as contas
+    seguintes saem com as mesmas casas decimais nos dois modos."""
+    return ((1 - cash_price / price) * 100).normalize()
 
 
 def _check_cash_price(price: Decimal, cash_price: Decimal | None) -> None:
