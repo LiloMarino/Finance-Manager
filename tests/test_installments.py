@@ -200,3 +200,29 @@ def test_simulation_rejects_invalid_installments(api: TestClient) -> None:
     assert "parcelas" in zero.json()["detail"]
     assert early.status_code == 422
     assert "primeira parcela" in early.json()["detail"]
+
+
+def test_cash_price_in_reais_matches_the_discount_in_percent(api: TestClient) -> None:
+    """Informar o preço à vista em R$ dá a mesma conta que o desconto equivalente em
+    %, e os dois juntos são recusados."""
+    by_percent = api.post("/api/simulation/installments", json=_payload())
+    by_price = api.post(
+        "/api/simulation/installments",
+        json=_payload(cash_discount=None, cash_price="950"),
+    )
+    both = api.post("/api/simulation/installments", json=_payload(cash_price="950"))
+
+    assert by_price.status_code == 200
+    assert by_price.json() == by_percent.json()
+    assert both.status_code == 422
+
+
+def test_cash_price_must_be_below_the_price(api: TestClient) -> None:
+    """Um preço à vista igual ao preço parcelado é recusado com o motivo."""
+    response = api.post(
+        "/api/simulation/installments",
+        json=_payload(cash_discount=None, cash_price="1000"),
+    )
+
+    assert response.status_code == 422
+    assert "preço à vista" in response.json()["detail"]

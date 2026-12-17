@@ -1,7 +1,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 
+import {
+  CashModeToggle,
+  cashModeLabel,
+  isCashMode,
+  type CashMode,
+} from "@/features/installments/cash-mode";
 import {
   MAX_INSTALLMENTS,
   type PurchaseParams,
@@ -26,6 +32,7 @@ const schema = z
     amount: z.string(),
     installments: z.string(),
     first_due_date: z.string().min(1, "Informe a data."),
+    cash_mode: z.custom<CashMode>(isCashMode),
     cash_discount: z.string(),
     investment: investmentTermsSchema,
   })
@@ -33,6 +40,7 @@ const schema = z
     const amount = parseDecimalInput(values.amount);
     const installments = Number(values.installments);
     const discount = values.cash_discount.trim() ? parseDecimalInput(values.cash_discount) : null;
+    const byPrice = values.cash_mode === "price";
     if (!amount) {
       context.addIssue({ code: "custom", path: ["amount"], message: "Valor inválido." });
     }
@@ -46,16 +54,30 @@ const schema = z
       });
     }
     if (values.cash_discount.trim() && !discount) {
-      context.addIssue({ code: "custom", path: ["cash_discount"], message: "Desconto inválido." });
+      context.addIssue({
+        code: "custom",
+        path: ["cash_discount"],
+        message: byPrice ? "Preço inválido." : "Desconto inválido.",
+      });
     }
-    if (!amount || !validCount || (values.cash_discount.trim() && !discount)) {
+    // Comparação só para avisar no campo; a conta com o preço à vista fica no backend
+    const priceTooHigh = byPrice && amount && discount && Number(discount) >= Number(amount);
+    if (priceTooHigh) {
+      context.addIssue({
+        code: "custom",
+        path: ["cash_discount"],
+        message: "Precisa ser menor que o preço parcelado.",
+      });
+    }
+    if (!amount || !validCount || (values.cash_discount.trim() && !discount) || priceTooHigh) {
       return z.NEVER;
     }
     return {
       amount,
       installments,
       first_due_date: values.first_due_date,
-      cash_discount: discount,
+      cash_discount: byPrice ? null : discount,
+      cash_price: byPrice ? discount : null,
       investment: values.investment,
     };
   });
@@ -67,19 +89,26 @@ interface PurchaseFormProps {
 }
 
 export function PurchaseForm({ purchase, current, onSubmit }: PurchaseFormProps) {
-  const form = useForm({
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
     values: {
       amount: purchase ? toMoneyInput(purchase.amount) : "",
       installments: String(purchase?.installments ?? 10),
       first_due_date: purchase?.first_due_date ?? nextMonth(),
-      cash_discount: purchase?.cash_discount ? toDecimalInput(purchase.cash_discount) : "",
+      cash_mode: purchase?.cash_price ? "price" : "percent",
+      cash_discount: purchase?.cash_price
+        ? toMoneyInput(purchase.cash_price)
+        : purchase?.cash_discount
+          ? toDecimalInput(purchase.cash_discount)
+          : "",
       investment: purchase
         ? { ...purchase.investment, rate: toDecimalInput(purchase.investment.rate) }
         : defaultInvestment,
     },
   });
   const { errors } = form.formState;
+  const cashMode = useWatch({ control: form.control, name: "cash_mode" });
+  const cashField = form.register("cash_discount");
 
   return (
     <Card>
@@ -118,14 +147,38 @@ export function PurchaseForm({ purchase, current, onSubmit }: PurchaseFormProps)
               </Field>
               <Field data-invalid={Boolean(errors.cash_discount)}>
                 <FieldLabel htmlFor="purchase-discount">
-                  Desconto à vista
+                  {cashModeLabel(cashMode)}
                   <span className="text-muted-foreground font-normal">· opcional</span>
                 </FieldLabel>
-                <UnitInput
-                  id="purchase-discount"
-                  unit="%"
-                  {...withMask(form.register("cash_discount"), maskPercent)}
-                />
+                <div className="flex items-center gap-2">
+                  <Controller
+                    control={form.control}
+                    name="cash_mode"
+                    render={({ field }) => (
+                      <CashModeToggle
+                        value={field.value}
+                        onChange={(next) => {
+                          field.onChange(next);
+                          // O número digitado muda de unidade com o modo
+                          form.setValue("cash_discount", "");
+                        }}
+                      />
+                    )}
+                  />
+                  {cashMode === "price" ? (
+                    <MoneyInput
+                      id="purchase-discount"
+                      className="text-right"
+                      {...withMask(cashField, maskMoney)}
+                    />
+                  ) : (
+                    <UnitInput
+                      id="purchase-discount"
+                      unit="%"
+                      {...withMask(cashField, maskPercent)}
+                    />
+                  )}
+                </div>
                 <FieldError errors={[errors.cash_discount]} />
               </Field>
             </div>

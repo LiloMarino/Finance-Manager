@@ -2,7 +2,7 @@ import type { InvestmentTermsInput } from "@/shared/lib/investment-terms";
 import { isFixedIncomeType, isIndexer } from "@/shared/lib/labels";
 import { isoDate } from "@/shared/lib/period";
 import { projectionKeys } from "@/shared/lib/projection";
-import { parseDecimalText, parseSignedDecimalText } from "@/types/decimal";
+import { type DecimalString, parseDecimalText, parseSignedDecimalText } from "@/types/decimal";
 import type { components } from "@/types/openapi.generated";
 
 type Investment = components["schemas"]["InvestmentInDTO"];
@@ -80,6 +80,18 @@ function readCount(params: URLSearchParams): number | null {
   return Number.isInteger(count) && count >= 1 ? count : null;
 }
 
+// O desconto à vista viaja em % ou pelo preço à vista, e só a chave do modo usado fica
+function writeCashDiscount(
+  params: URLSearchParams,
+  discount: DecimalString | null | undefined,
+  cashPrice: DecimalString | null | undefined,
+) {
+  if (cashPrice) params.set("cash_price", cashPrice);
+  else params.delete("cash_price");
+  if (discount && !cashPrice) params.set("discount", discount);
+  else params.delete("discount");
+}
+
 /** Nula enquanto a URL não descreve uma simulação completa. */
 export function readPurchase(params: URLSearchParams): PurchaseParams | null {
   const amount = parseDecimalText(params.get("amount") ?? "");
@@ -87,12 +99,15 @@ export function readPurchase(params: URLSearchParams): PurchaseParams | null {
   const firstDue = params.get("first_due");
   const discountText = params.get("discount");
   const discount = discountText === null ? null : parseDecimalText(discountText);
+  const cashPriceText = params.get("cash_price");
+  const cashPrice = cashPriceText === null ? null : parseDecimalText(cashPriceText);
   const investment = readInvestment(params);
   if (
     !amount ||
     !installments ||
     !firstDue ||
     (discountText !== null && !discount) ||
+    (cashPriceText !== null && !cashPrice) ||
     !investment
   ) {
     return null;
@@ -101,7 +116,9 @@ export function readPurchase(params: URLSearchParams): PurchaseParams | null {
     amount,
     installments,
     first_due_date: firstDue,
-    cash_discount: discount,
+    // Um ou outro: o preço à vista vence se a URL trouxer os dois
+    cash_discount: cashPrice ? null : discount,
+    cash_price: cashPrice,
     investment,
   };
 }
@@ -110,8 +127,7 @@ export function writePurchase(params: URLSearchParams, purchase: PurchaseParams)
   params.set("amount", purchase.amount);
   params.set("n", String(purchase.installments));
   params.set("first_due", purchase.first_due_date);
-  if (purchase.cash_discount) params.set("discount", purchase.cash_discount);
-  else params.delete("discount");
+  writeCashDiscount(params, purchase.cash_discount, purchase.cash_price);
   writeInvestment(params, purchase.investment);
   return params;
 }
@@ -121,13 +137,15 @@ export function readCashOrAdvance(params: URLSearchParams): CashOrAdvanceParams 
   const installments = readCount(params);
   const firstDue = params.get("first_due");
   const discount = parseDecimalText(params.get("discount") ?? "");
+  const cashPrice = parseDecimalText(params.get("cash_price") ?? "");
   const rate = parseDecimalText(params.get("bank_rate") ?? "");
-  if (!price || !installments || !firstDue || !discount || !rate) return null;
+  if (!price || !installments || !firstDue || !(discount || cashPrice) || !rate) return null;
   return {
     price,
     installments,
     first_due_date: firstDue,
-    cash_discount: discount,
+    cash_discount: cashPrice ? null : discount,
+    cash_price: cashPrice,
     monthly_rate: rate,
   };
 }
@@ -139,7 +157,7 @@ export function writeCashOrAdvance(
   params.set("price", value.price);
   params.set("n", String(value.installments));
   params.set("first_due", value.first_due_date);
-  params.set("discount", value.cash_discount);
+  writeCashDiscount(params, value.cash_discount, value.cash_price);
   params.set("bank_rate", value.monthly_rate);
   return params;
 }
