@@ -1,4 +1,5 @@
-"""Os sistemas externos injetados nas rotas: os testes trocam cada um por um fake."""
+"""Os sistemas externos e a config injetados nas rotas: os testes trocam cada um por
+um fake."""
 
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ from backend.adapters.yfinance_provider import (
     YFinanceProvider,
     YFinanceTickerSearch,
 )
+from backend.config import Settings, settings
 from backend.domain.classification import ProfileProvider
 from backend.domain.index_series import IndexSeriesProvider
 from backend.domain.market_data import HistoryArchive, MarketDataProvider
@@ -45,9 +47,14 @@ def get_profile_provider() -> ProfileProvider:
     return YFinanceProfileProvider()
 
 
+def get_settings() -> Settings:
+    return settings
+
+
 ProviderDep = Annotated[MarketDataProvider, Depends(get_provider)]
 ArchiveDep = Annotated[HistoryArchive, Depends(get_archive)]
 IndexProviderDep = Annotated[IndexSeriesProvider, Depends(get_index_provider)]
 SchedulerDep = Annotated[TaskScheduler, Depends(get_scheduler)]
 TickerSearchDep = Annotated[TickerSearchProvider, Depends(get_ticker_search)]
 ProfileProviderDep = Annotated[ProfileProvider, Depends(get_profile_provider)]
+SettingsDep = Annotated[Settings, Depends(get_settings)]

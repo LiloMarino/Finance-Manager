@@ -28,6 +28,7 @@ export const queryKeys = {
   classification: ["classification"] as const,
   subportfolios: ["subportfolios"] as const,
   alertSchedule: ["alert", "schedule"] as const,
+  backup: ["backup"] as const,
 };
 
 /** Invalida toda query cuja chave começa por uma das `keys`. */

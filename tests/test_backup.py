@@ -3,7 +3,14 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.app import create_app
+from backend.config import settings
+from backend.config.toml_settings import BackupConfig, DatabaseConfig
 from backend.core.database.backup import snapshot
+from backend.features.providers import get_settings
 
 
 def _count_rows(path: Path) -> int:
@@ -48,4 +55,62 @@ def test_rotation_keeps_most_recent(tmp_path: Path) -> None:
 def test_missing_database_yields_no_snapshot(tmp_path: Path) -> None:
     """Sem banco, não há snapshot nem pasta de backup."""
     assert snapshot(tmp_path / "nada.db", tmp_path / "backups", keep=3) is None
+    assert not (tmp_path / "backups").exists()
+
+
+@pytest.fixture
+def backup_client(tmp_path: Path) -> TestClient:
+    db_path = tmp_path / "finance.db"
+    _seed(db_path)
+    config = settings.model_copy(
+        update={
+            "database": DatabaseConfig(path=db_path),
+            "backup": BackupConfig(dir=tmp_path / "backups", keep=2),
+        }
+    )
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: config
+    return TestClient(app)
+
+
+def test_backup_status_without_snapshots(backup_client: TestClient) -> None:
+    """Sem nenhum snapshot na pasta, o último backup vem vazio."""
+    response = backup_client.get("/api/backup")
+
+    assert response.status_code == 200
+    assert response.json() == {"last_at": None}
+
+
+def test_backup_now_takes_snapshot(backup_client: TestClient, tmp_path: Path) -> None:
+    """`POST /api/backup` grava um snapshot e o `GET` passa a devolver a hora dele."""
+    taken = backup_client.post("/api/backup")
+
+    assert taken.status_code == 200
+    assert taken.json()["last_at"] is not None
+    assert len(list((tmp_path / "backups").iterdir())) == 1
+    assert backup_client.get("/api/backup").json() == taken.json()
+
+
+def test_backup_now_keeps_rotation(backup_client: TestClient, tmp_path: Path) -> None:
+    """O backup sob demanda segue a rotação do config: com `keep=2`, sobram dois."""
+    for _ in range(3):
+        backup_client.post("/api/backup")
+
+    assert len(list((tmp_path / "backups").iterdir())) == 2
+
+
+def test_backup_without_database_is_404(tmp_path: Path) -> None:
+    """Sem o arquivo do banco, o backup responde 404 e não cria a pasta."""
+    config = settings.model_copy(
+        update={
+            "database": DatabaseConfig(path=tmp_path / "nada.db"),
+            "backup": BackupConfig(dir=tmp_path / "backups"),
+        }
+    )
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: config
+
+    response = TestClient(app).post("/api/backup")
+
+    assert response.status_code == 404
     assert not (tmp_path / "backups").exists()

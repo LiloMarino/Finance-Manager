@@ -3,6 +3,7 @@ import { useTheme } from "next-themes";
 import { useEffect } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 
+import { BackupNavItem } from "@/features/backup/backup-nav-item";
 import { useDataHealth } from "@/features/data-health/use-data-health";
 import { useRefreshIndexes } from "@/features/market/use-refresh-indexes";
 import { useRefreshPrices } from "@/features/market/use-refresh-prices";
@@ -189,10 +190,11 @@ export function MainLayout() {
             ))}
           </SidebarContent>
 
-          {/* Dados, valores e tema */}
+          {/* Dados, backup, valores e tema */}
           <SidebarFooter className="gap-1.5">
             <SidebarMenu>
               <DataNavItem pathname={pathname} />
+              <BackupNavItem />
             </SidebarMenu>
             <PreferenceSwitches />
           </SidebarFooter>

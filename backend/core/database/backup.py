@@ -32,9 +32,17 @@ def snapshot(db_path: Path, backup_dir: Path, keep: int) -> Path | None:
     vacuum_into(db_path, target)
     logger.info("Snapshot do banco em %s", target)
 
-    # O timestamp no nome ordena os snapshots cronologicamente
-    snapshots = sorted(backup_dir.glob(f"{db_path.stem}-*.db"))
-    for old in snapshots[:-keep]:
+    for old in _snapshots(db_path, backup_dir)[:-keep]:
         old.unlink()
 
     return target
+
+
+def latest_snapshot(db_path: Path, backup_dir: Path) -> Path | None:
+    snapshots = _snapshots(db_path, backup_dir)
+    return snapshots[-1] if snapshots else None
+
+
+def _snapshots(db_path: Path, backup_dir: Path) -> list[Path]:
+    # O timestamp no nome ordena os snapshots cronologicamente
+    return sorted(backup_dir.glob(f"{db_path.stem}-*.db"))
